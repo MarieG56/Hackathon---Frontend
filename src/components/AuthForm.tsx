@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setToken } from "@/utils/auth";
-import { mockLogin, mockRegister } from "@/utils/mockAuth";
+import { loginUser, registerUser } from "@/services/authService";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 
@@ -51,21 +51,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
       setAuthError(null);
       
       try {
-        // Simulating network delay
-        await new Promise(resolve => setTimeout(resolve, 800));
-        
         let result;
         if (isLogin) {
-          // Mock Login
-          result = await mockLogin(values.email, values.password);
+          // Real API Login
+          result = await loginUser(values.email, values.password);
         } else {
-          // Mock Register
-          result = await mockRegister(values.email, values.password);
-          
-          if (result.success) {
-            // After registration, automatically log them in
-            result = await mockLogin(values.email, values.password);
-          }
+          // Real API Register - use email as name
+          const name = values.email.split('@')[0];
+          result = await registerUser(values.email, name, values.password);
         }
         
         if (!result.success) {
