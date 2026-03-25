@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CGV Reader",
+  title: "CGV Analyzer",
   description: "Analysez et comprenez les Conditions Générales de Vente",
 };
 
