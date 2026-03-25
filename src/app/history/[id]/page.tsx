@@ -1,10 +1,11 @@
 import HistoryDetail from "@/components/HistoryDetail";
 import ProtectedRoute from "@/components/ProtectedRoute";
 
-export default function HistoryDetailPage({ params }: { params: { id: string } }) {
+export default async function HistoryDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   return (
     <ProtectedRoute>
-      <HistoryDetail id={params.id} />
+      <HistoryDetail id={id} />
     </ProtectedRoute>
   );
 }

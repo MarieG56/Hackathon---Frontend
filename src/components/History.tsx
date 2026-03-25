@@ -6,10 +6,12 @@ import Navbar from "./Navbar";
 
 // Mock data based on the wireframe
 const mockHistoryData = [
-  { id: 1, name: "Amazon", url: "https://www.amazon.fr", score: 60, date: "24/03/2026" },
-  { id: 2, name: "Cdiscount", url: "https://www.cdiscount.com", score: 45, date: "22/03/2026" },
-  { id: 3, name: "Fnac", url: "https://www.fnac.com", score: 78, date: "15/03/2026" },
-  { id: 4, name: "Netflix", url: "https://www.netflix.com", score: 85, date: "10/03/2026" },
+  { id: 1, name: "Amazon", url: "https://www.amazon.fr/gp/help/customer/display.html?nodeId=GLSBYFE9MGKKQXXM", score: 60, date: "24/03/2026" },
+  { id: 2, name: "Cdiscount", url: "https://clients.cdiscount.com/Simple/Cgv.aspx", score: 45, date: "25/03/2026" },
+  { id: 3, name: "Fnac", url: "https://www.fnac.com/Help/cgv-fnac", score: 78, date: "15/03/2026" },
+  { id: 4, name: "Netflix", url: "https://help.netflix.com/legal/termsofuse", score: 85, date: "10/03/2026" },
+  { id: 5, name: "Spotify", url: "https://www.spotify.com/fr/legal/end-user-agreement/", score: 72, date: "20/03/2026" },
+  { id: 6, name: "Dropbox", url: "https://www.dropbox.com/terms", score: 68, date: "18/03/2026" },
 ];
 
 type SortOption = "name-asc" | "name-desc" | "date-desc" | "date-asc" | "score-desc" | "score-asc" | null;
@@ -20,7 +22,7 @@ export default function History() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isSortOpen, setIsSortOpen] = useState(false);
-  const [currentSort, setCurrentSort] = useState<SortOption>(null);
+  const [currentSort, setCurrentSort] = useState<SortOption>("name-asc");
   const [dateFilter, setDateFilter] = useState<DateFilter>(null);
   const [scoreFilter, setScoreFilter] = useState<ScoreFilter>(null);
 
@@ -37,8 +39,7 @@ export default function History() {
     
     if (searchQuery.trim() !== "") {
       result = result.filter(item => 
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.url.toLowerCase().includes(searchQuery.toLowerCase())
+        item.name.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
 
@@ -268,43 +269,43 @@ export default function History() {
         {/* Data Table */}
         <div className="bg-zinc-900/30 border border-zinc-800/80 rounded-2xl overflow-hidden backdrop-blur-sm">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm whitespace-nowrap">
+            <table className="w-full text-left text-sm">
               <thead className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400">
                 <tr>
-                  <th scope="col" className="px-6 py-4 font-medium">Nom du site</th>
-                  <th scope="col" className="px-6 py-4 font-medium">URL</th>
-                  <th scope="col" className="px-6 py-4 font-medium">Note</th>
-                  <th scope="col" className="px-6 py-4 font-medium">Dernière analyse</th>
+                  <th scope="col" className="px-4 md:px-6 py-4 font-medium">Nom du site</th>
+                  <th scope="col" className="px-4 md:px-6 py-4 font-medium w-1/4 md:w-auto">URL</th>
+                  <th scope="col" className="px-4 md:px-6 py-4 font-medium whitespace-nowrap">Note</th>
+                  <th scope="col" className="px-4 md:px-6 py-4 font-medium whitespace-nowrap">Dernière analyse</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/50">
                 {filteredAndSortedData.map((item) => (
                   <tr key={item.id} className="hover:bg-zinc-800/30 transition-colors">
-                    <td className="px-6 py-4">
-                      <Link href={`/history/${item.id}`} className="font-medium text-white hover:underline underline-offset-4 decoration-zinc-500">
+                    <td className="px-4 md:px-6 py-4 whitespace-nowrap">
+                      <Link href={`/history/${item.id}`} className="font-medium text-white hover:text-zinc-300 transition-colors">
                         {item.name}
                       </Link>
                     </td>
-                    <td className="px-6 py-4 text-zinc-400 truncate max-w-[200px] sm:max-w-xs">
+                    <td className="px-4 md:px-6 py-4 text-zinc-400 max-w-[150px] md:max-w-xs overflow-hidden">
                       <a 
                         href={item.url} 
                         target="_blank" 
                         rel="noopener noreferrer"
-                        className="hover:text-white hover:underline transition-colors"
+                        className="hover:text-white hover:underline transition-colors truncate block"
                       >
                         {item.url}
                       </a>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-4 md:px-6 py-4 whitespace-nowrap">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
                         item.score >= 76 ? "bg-green-500/10 text-green-400 border-green-500/20" :
-                        item.score >= 50 ? "bg-yellow-500/10 text-yellow-400 border-yellow-500/20" :
+                        item.score >= 50 ? "bg-orange-500/10 text-orange-400 border-orange-500/20" :
                         "bg-red-500/10 text-red-400 border-red-500/20"
                       }`}>
                         {item.score}/100
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-zinc-400">
+                    <td className="px-4 md:px-6 py-4 text-zinc-400 whitespace-nowrap">
                       {item.date}
                     </td>
                   </tr>
