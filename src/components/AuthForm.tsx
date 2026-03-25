@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setToken } from "@/utils/auth";
+import { mockLogin, mockRegister } from "@/utils/mockAuth";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 
@@ -50,17 +51,30 @@ export default function AuthForm({ mode }: AuthFormProps) {
       setAuthError(null);
       
       try {
-        // TODO: Replace with actual API call to your backend
-        // const response = await fetch('/api/auth', { ... })
-        // const data = await response.json()
-        // const token = data.token
+        // Simulating network delay
+        await new Promise(resolve => setTimeout(resolve, 800));
         
-        // Simulating network request
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        const mockToken = "eyJhbGciOiJIUzI1NiIsInR5cCI...mock.jwt.token";
+        let result;
+        if (isLogin) {
+          // Mock Login
+          result = await mockLogin(values.email, values.password);
+        } else {
+          // Mock Register
+          result = await mockRegister(values.email, values.password);
+          
+          if (result.success) {
+            // After registration, automatically log them in
+            result = await mockLogin(values.email, values.password);
+          }
+        }
+        
+        if (!result.success) {
+          setAuthError(result.message || "Une erreur est survenue.");
+          return;
+        }
         
         // Save the token
-        await setToken(mockToken, formik.values.remember);
+        await setToken(result.token!, values.remember);
         
         // Redirect to dashboard
         router.push("/dashboard");

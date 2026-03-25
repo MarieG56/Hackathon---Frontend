@@ -1,75 +1,43 @@
 /**
  * Utility functions to manage JWT tokens.
- * It uses chrome.storage for the Chrome extension environment,
- * and falls back to localStorage/sessionStorage for standard web development.
+ * Prioritizes chrome.storage.local so the extension can access the token.
+ * Falls back to localStorage for development purposes only.
  */
 
 export const setToken = async (token: string, remember: boolean = true): Promise<void> => {
-  if (typeof chrome !== "undefined" && chrome.storage) {
-    if (remember && chrome.storage.local) {
-      return new Promise((resolve) => {
-        chrome.storage.local.set({ jwt: token }, () => resolve());
-      });
-    } else if (!remember && chrome.storage.session) {
-      return new Promise((resolve) => {
-        chrome.storage.session.set({ jwt: token }, () => resolve());
-      });
-    } else if (chrome.storage.local) {
-      // Fallback if session storage isn't available in older extension manifests
-      return new Promise((resolve) => {
-        chrome.storage.local.set({ jwt: token }, () => resolve());
-      });
-    }
+  if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    return new Promise((resolve) => {
+      chrome.storage.local.set({ jwt: token }, () => resolve());
+    });
   } else {
-    // Fallback for local web development outside of extension context
-    if (remember) {
-      localStorage.setItem("jwt", token);
-    } else {
-      sessionStorage.setItem("jwt", token);
-    }
+    // Development fallback - localStorage
+    console.warn("⚠️ chrome.storage.local is not available. Using localStorage fallback for development.");
+    console.warn("⚠️ In production, the extension won't be able to access this token.");
+    localStorage.setItem("jwt", token);
     return Promise.resolve();
   }
 };
 
 export const getToken = async (): Promise<string | null> => {
-  if (typeof chrome !== "undefined" && chrome.storage) {
+  if (typeof chrome !== "undefined" && chrome.storage?.local) {
     return new Promise((resolve) => {
-      // Check session storage first
-      if (chrome.storage.session) {
-        chrome.storage.session.get(["jwt"], (sessionResult) => {
-          if (sessionResult.jwt) {
-            resolve(sessionResult.jwt);
-          } else if (chrome.storage.local) {
-            // Fallback to local storage
-            chrome.storage.local.get(["jwt"], (localResult) => {
-              resolve(localResult.jwt || null);
-            });
-          } else {
-            resolve(null);
-          }
-        });
-      } else if (chrome.storage.local) {
-        chrome.storage.local.get(["jwt"], (localResult) => {
-          resolve(localResult.jwt || null);
-        });
-      } else {
-        resolve(null);
-      }
+      chrome.storage.local.get(["jwt"], (result) => {
+        resolve(result.jwt || null);
+      });
     });
   } else {
-    return Promise.resolve(sessionStorage.getItem("jwt") || localStorage.getItem("jwt"));
+    // Development fallback - localStorage
+    return Promise.resolve(localStorage.getItem("jwt"));
   }
 };
 
 export const removeToken = async (): Promise<void> => {
-  if (typeof chrome !== "undefined" && chrome.storage) {
+  if (typeof chrome !== "undefined" && chrome.storage?.local) {
     return new Promise((resolve) => {
-      if (chrome.storage.session) chrome.storage.session.remove(["jwt"]);
-      if (chrome.storage.local) chrome.storage.local.remove(["jwt"]);
-      resolve();
+      chrome.storage.local.remove(["jwt"], () => resolve());
     });
   } else {
-    sessionStorage.removeItem("jwt");
+    // Development fallback - localStorage
     localStorage.removeItem("jwt");
     return Promise.resolve();
   }
