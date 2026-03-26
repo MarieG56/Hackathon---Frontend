@@ -22,7 +22,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   
   // Get the return URL from query params (for extension redirect)
-  const returnUrl = searchParams.get('returnUrl');
+  // Extension uses 'returnTo' parameter
+  const returnUrl = searchParams.get('returnTo');
 
   // Validation Schema using Yup
   const validationSchema = Yup.object({
@@ -277,8 +278,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
       <div className="mt-8 text-center">
         <Link 
           href={isLogin 
-            ? `/register${returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : ''}` 
-            : `/login${returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : ''}`
+            ? `/register${returnUrl ? `?returnTo=${encodeURIComponent(returnUrl)}` : ''}` 
+            : `/login${returnUrl ? `?returnTo=${encodeURIComponent(returnUrl)}` : ''}`
           }
           className="text-sm text-zinc-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-4 focus:ring-offset-zinc-900 rounded-md px-2 py-1 transition-all inline-block"
           aria-label={isLogin ? "Aller au formulaire de création de compte" : "Aller au formulaire de connexion"}

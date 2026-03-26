@@ -14,10 +14,10 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
       if (!token) {
         // Capture current URL to redirect back after login
         const currentPath = window.location.pathname + window.location.search;
-        const returnUrl = encodeURIComponent(currentPath);
+        const returnTo = encodeURIComponent(currentPath);
         
-        // Redirect to login with returnUrl parameter
-        router.push(`/login?returnUrl=${returnUrl}`);
+        // Redirect to login with returnTo parameter (matching extension)
+        router.push(`/login?returnTo=${returnTo}`);
       } else {
         // Allow access
         setIsAuthorized(true);
