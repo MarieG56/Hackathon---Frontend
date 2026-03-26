@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { setToken } from "@/utils/auth";
 import { loginUser, registerUser } from "@/services/authService";
 import { useFormik } from "formik";
@@ -15,10 +15,14 @@ interface AuthFormProps {
 export default function AuthForm({ mode }: AuthFormProps) {
   const isLogin = mode === "login";
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [isLoading, setIsLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  
+  // Get the return URL from query params (for extension redirect)
+  const returnUrl = searchParams.get('returnUrl');
 
   // Validation Schema using Yup
   const validationSchema = Yup.object({
@@ -69,8 +73,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
         // Save the token
         await setToken(result.token!, values.remember);
         
-        // Redirect to dashboard
-        router.push("/dashboard");
+        // Redirect to returnUrl (if provided by extension) or dashboard
+        if (returnUrl) {
+          window.location.href = returnUrl;
+        } else {
+          router.push("/dashboard");
+        }
       } catch (error) {
         console.error("Authentication failed:", error);
         setAuthError("Une erreur est survenue lors de l'authentification.");
@@ -268,7 +276,10 @@ export default function AuthForm({ mode }: AuthFormProps) {
       {/* Toggle Login/Signup */}
       <div className="mt-8 text-center">
         <Link 
-          href={isLogin ? "/register" : "/login"}
+          href={isLogin 
+            ? `/register${returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : ''}` 
+            : `/login${returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : ''}`
+          }
           className="text-sm text-zinc-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-4 focus:ring-offset-zinc-900 rounded-md px-2 py-1 transition-all inline-block"
           aria-label={isLogin ? "Aller au formulaire de création de compte" : "Aller au formulaire de connexion"}
         >

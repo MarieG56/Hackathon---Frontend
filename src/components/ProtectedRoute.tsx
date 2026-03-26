@@ -12,8 +12,12 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
     const checkAuth = async () => {
       const token = await getToken();
       if (!token) {
-        // Redirect to login if no token is found
-        router.push("/login");
+        // Capture current URL to redirect back after login
+        const currentPath = window.location.pathname + window.location.search;
+        const returnUrl = encodeURIComponent(currentPath);
+        
+        // Redirect to login with returnUrl parameter
+        router.push(`/login?returnUrl=${returnUrl}`);
       } else {
         // Allow access
         setIsAuthorized(true);
