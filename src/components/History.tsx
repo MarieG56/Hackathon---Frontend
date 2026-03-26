@@ -1,22 +1,21 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import Navbar from "./Navbar";
-
-// Mock data based on the wireframe
-const mockHistoryData = [
-  { id: 1, name: "Amazon", url: "https://www.amazon.fr/gp/help/customer/display.html?nodeId=GLSBYFE9MGKKQXXM", score: 60, date: "24/03/2026" },
-  { id: 2, name: "Cdiscount", url: "https://clients.cdiscount.com/Simple/Cgv.aspx", score: 45, date: "25/03/2026" },
-  { id: 3, name: "Fnac", url: "https://www.fnac.com/Help/cgv-fnac", score: 78, date: "15/03/2026" },
-  { id: 4, name: "Netflix", url: "https://help.netflix.com/legal/termsofuse", score: 85, date: "10/03/2026" },
-  { id: 5, name: "Spotify", url: "https://www.spotify.com/fr/legal/end-user-agreement/", score: 72, date: "20/03/2026" },
-  { id: 6, name: "Dropbox", url: "https://www.dropbox.com/terms", score: 68, date: "18/03/2026" },
-];
+import { getAllReports, Report } from "@/services/reportService";
 
 type SortOption = "name-asc" | "name-desc" | "date-desc" | "date-asc" | "score-desc" | "score-asc" | null;
 type DateFilter = "7-days" | "30-days" | "6-months" | null;
 type ScoreFilter = "0-49" | "50-75" | "76-100" | null;
+
+interface HistoryItem {
+  id: number;
+  name: string;
+  url: string;
+  score: number;
+  date: string;
+}
 
 export default function History() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -25,6 +24,53 @@ export default function History() {
   const [currentSort, setCurrentSort] = useState<SortOption>("name-asc");
   const [dateFilter, setDateFilter] = useState<DateFilter>(null);
   const [scoreFilter, setScoreFilter] = useState<ScoreFilter>(null);
+  const [historyData, setHistoryData] = useState<HistoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchReports = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+        const reports = await getAllReports();
+        
+        // Group reports by site name and keep only the most recent one for each site
+        const siteMap = new Map<string, { report: typeof reports[0], item: HistoryItem }>();
+        
+        reports.forEach((report) => {
+          const date = new Date(report.analyzed_at);
+          const formattedDate = `${date.getDate().toString().padStart(2, '0')}/${(date.getMonth() + 1).toString().padStart(2, '0')}/${date.getFullYear()}`;
+          
+          const historyItem: HistoryItem = {
+            id: report.id || 0,
+            name: report.site,
+            url: report.site,
+            score: report.global_score,
+            date: formattedDate,
+          };
+          
+          // If this site doesn't exist in the map, or if this report is more recent, update it
+          const existing = siteMap.get(report.site);
+          if (!existing || new Date(report.analyzed_at) > new Date(existing.report.analyzed_at)) {
+            siteMap.set(report.site, { report, item: historyItem });
+          }
+        });
+        
+        // Convert map to array (extract just the items)
+        const transformedData = Array.from(siteMap.values()).map(entry => entry.item);
+        
+        setHistoryData(transformedData);
+      } catch (err) {
+        console.error('Error fetching reports:', err);
+        setError('Erreur lors du chargement de l\'historique');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchReports();
+  }, []);
 
   // Helper function to parse DD/MM/YYYY to a comparable Date object
   const parseDate = (dateStr: string) => {
@@ -35,7 +81,7 @@ export default function History() {
   // Filter and Sort Data
   const filteredAndSortedData = useMemo(() => {
     // 1. Filter by search query
-    let result = mockHistoryData;
+    let result = historyData;
     
     if (searchQuery.trim() !== "") {
       result = result.filter(item => 
@@ -96,7 +142,7 @@ export default function History() {
     }
 
     return result;
-  }, [searchQuery, currentSort, dateFilter, scoreFilter]);
+  }, [historyData, searchQuery, currentSort, dateFilter, scoreFilter]);
 
   const handleSortSelect = (sortOption: SortOption) => {
     setCurrentSort(sortOption);
@@ -267,53 +313,66 @@ export default function History() {
         </div>
 
         {/* Data Table */}
-        <div className="bg-zinc-900/30 border border-zinc-800/80 rounded-2xl overflow-hidden backdrop-blur-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400">
-                <tr>
-                  <th scope="col" className="px-4 md:px-6 py-4 font-medium">Nom du site</th>
-                  <th scope="col" className="px-4 md:px-6 py-4 font-medium w-1/4 md:w-auto">URL</th>
-                  <th scope="col" className="px-4 md:px-6 py-4 font-medium whitespace-nowrap">Note</th>
-                  <th scope="col" className="px-4 md:px-6 py-4 font-medium whitespace-nowrap">Dernière analyse</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-800/50">
-                {filteredAndSortedData.map((item) => (
-                  <tr key={item.id} className="hover:bg-zinc-800/30 transition-colors">
-                    <td className="px-4 md:px-6 py-4 whitespace-nowrap">
-                      <Link href={`/history/${item.id}`} className="font-medium text-white hover:text-zinc-300 transition-colors">
-                        {item.name}
-                      </Link>
-                    </td>
-                    <td className="px-4 md:px-6 py-4 text-zinc-400 max-w-[150px] md:max-w-xs overflow-hidden">
-                      <a 
-                        href={item.url} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="hover:text-white hover:underline transition-colors truncate block"
-                      >
-                        {item.url}
-                      </a>
-                    </td>
-                    <td className="px-4 md:px-6 py-4 whitespace-nowrap">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                        item.score >= 76 ? "bg-green-500/10 text-green-400 border-green-500/20" :
-                        item.score >= 50 ? "bg-orange-500/10 text-orange-400 border-orange-500/20" :
-                        "bg-red-500/10 text-red-400 border-red-500/20"
-                      }`}>
-                        {item.score}/100
-                      </span>
-                    </td>
-                    <td className="px-4 md:px-6 py-4 text-zinc-400 whitespace-nowrap">
-                      {item.date}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {isLoading ? (
+          <div className="flex justify-center py-20">
+            <div className="w-8 h-8 border-4 border-zinc-800 border-t-white rounded-full animate-spin"></div>
           </div>
-        </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <p className="text-zinc-400 mb-4">{error}</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="px-6 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl transition-colors"
+            >
+              Réessayer
+            </button>
+          </div>
+        ) : filteredAndSortedData.length === 0 ? (
+          <div className="bg-zinc-900/30 border border-zinc-800/80 rounded-2xl p-12 text-center">
+            <p className="text-zinc-400">
+              {historyData.length === 0 
+                ? "Aucune analyse disponible pour le moment."
+                : "Aucun résultat ne correspond à vos critères de recherche."}
+            </p>
+          </div>
+        ) : (
+          <div className="bg-zinc-900/30 border border-zinc-800/80 rounded-2xl overflow-hidden backdrop-blur-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400">
+                  <tr>
+                    <th scope="col" className="px-4 md:px-6 py-4 font-medium w-auto">Nom du site</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 font-medium whitespace-nowrap w-32">Note</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 font-medium whitespace-nowrap w-40">Dernière analyse</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/50">
+                  {filteredAndSortedData.map((item) => (
+                    <tr key={item.id} className="hover:bg-zinc-800/30 transition-colors">
+                      <td className="px-4 md:px-6 py-4 whitespace-nowrap w-auto">
+                        <Link href={`/history/${item.id}`} className="font-medium text-white hover:text-zinc-300 transition-colors">
+                          {item.name}
+                        </Link>
+                      </td>
+                      <td className="px-4 md:px-6 py-4 whitespace-nowrap w-32">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                          item.score >= 76 ? "bg-green-500/10 text-green-400 border-green-500/20" :
+                          item.score >= 50 ? "bg-orange-500/10 text-orange-400 border-orange-500/20" :
+                          "bg-red-500/10 text-red-400 border-red-500/20"
+                        }`}>
+                          {item.score}/100
+                        </span>
+                      </td>
+                      <td className="px-4 md:px-6 py-4 text-zinc-400 whitespace-nowrap w-40">
+                        {item.date}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
       </main>
     </div>

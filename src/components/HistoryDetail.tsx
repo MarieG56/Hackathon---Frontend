@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import Navbar from "./Navbar";
+import { getReportById, getReportsBySite, mapSeverity } from "@/services/reportService";
 
 interface ClauseAnalysis {
   id: string;
@@ -31,8 +32,9 @@ interface Version {
   summary?: string;
 }
 
-// Mock data representing the history of multiple sites
-const mockDatabase: Record<string, any> = {
+// DEPRECATED: Mock data - now using real API data
+// Kept for reference only
+const mockDatabase_DEPRECATED: Record<string, any> = {
   "1": {
     id: "1",
     name: "Amazon",
@@ -653,28 +655,204 @@ const mockDatabase: Record<string, any> = {
   }
 };
 
-export default function HistoryDetail({ id }: { id: string }) {
-  // Simulate fetching data from an API based on the ID
-  const data = mockDatabase[id];
-  
-  // State to track which version details are currently expanded
-  // All versions start collapsed by default
-  const [expandedVersions, setExpandedVersions] = useState<Record<string, boolean>>({});
-  
-  // State to track which versions are showing full clause analysis
-  const [showAllClauses, setShowAllClauses] = useState<Record<string, boolean>>({});
-  
-  // State to track which clauses within each version are expanded
-  const [expandedClauses, setExpandedClauses] = useState<Record<string, Record<string, boolean>>>({});
+// Map clause types to display titles
+const clauseTitles: Record<string, string> = {
+  personal_data: "Collecte et utilisation des données personnelles",
+  third_party: "Revente ou partage avec des tiers",
+  abusive: "Clauses potentiellement abusives",
+  retention: "Durée de conservation des données",
+  recourse: "Droits de recours et de rétractation",
+};
 
-  // If the ID doesn't exist in our mock database
-  if (!data) {
+// All expected clause types in order
+const expectedClauseTypes = ["personal_data", "third_party", "abusive", "retention", "recourse"];
+
+export default function HistoryDetail({ id }: { id: string }) {
+  // State management
+  const [expandedVersions, setExpandedVersions] = useState<Record<string, boolean>>({});
+  const [showAllClauses, setShowAllClauses] = useState<Record<string, boolean>>({});
+  const [expandedClauses, setExpandedClauses] = useState<Record<string, Record<string, boolean>>>({});
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState<{ name: string; url: string; versions: Version[] } | null>(null);
+
+  // Fetch data from API
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+
+        // First, get the report by ID to find the site name
+        const report = await getReportById(parseInt(id));
+        const siteName = report.site;
+
+        // Then, get all reports for this site
+        const siteReports = await getReportsBySite(siteName);
+
+        // Sort by date (newest first)
+        const sortedReports = siteReports.sort((a, b) => 
+          new Date(b.analyzed_at).getTime() - new Date(a.analyzed_at).getTime()
+        );
+
+        // Transform reports into versions format
+        const versions: Version[] = sortedReports.map((report, index) => {
+          const date = new Date(report.analyzed_at);
+          const formattedDate = `${date.getDate().toString().padStart(2, '0')}/${(date.getMonth() + 1).toString().padStart(2, '0')}/${date.getFullYear()}`;
+          
+          // Group clauses by type and merge duplicates
+          const clausesByType = new Map<string, typeof report.clauses[0][]>();
+          report.clauses.forEach(clause => {
+            if (!clausesByType.has(clause.type)) {
+              clausesByType.set(clause.type, []);
+            }
+            clausesByType.get(clause.type)!.push(clause);
+          });
+          
+          // Create clauses for all expected types, including missing ones
+          const clauses: ClauseAnalysis[] = expectedClauseTypes.map(type => {
+            const clauseList = clausesByType.get(type);
+            
+            if (!clauseList || clauseList.length === 0) {
+              // Missing clause - show placeholder with red warning
+              return {
+                id: type,
+                title: clauseTitles[type] || type,
+                severity: "haut" as const,
+                score: 0,
+                summary: "Aucune information fournie pour cette clause lors de l'analyse.",
+                fullContent: "Aucune information n'a été fournie pour cette clause lors de l'analyse automatique des CGV. Cela peut signifier que cette problématique n'a pas été détectée ou qu'elle n'est pas applicable aux conditions générales de ce site.",
+                justification: "Clause non détectée ou non applicable",
+              };
+            }
+            
+            const firstClause = clauseList[0];
+            // If there are duplicates, combine their content
+            const combinedContent = clauseList.length > 1 
+              ? clauseList.map(c => c.content).join('\n\n---\n\n')
+              : firstClause.content;
+            
+            return {
+              id: type,
+              title: clauseTitles[type] || type,
+              severity: mapSeverity(firstClause.severity),
+              score: firstClause.score_impact,
+              summary: combinedContent.substring(0, 150) + '...',
+              fullContent: combinedContent,
+              justification: `Impact sur le score : ${firstClause.score_impact}${clauseList.length > 1 ? ` (${clauseList.length} occurrences combinées)` : ''}`,
+            };
+          });
+
+          // Calculate changes compared to previous version (if not the oldest)
+          const changes: Change[] = [];
+          const isFirstVersion = index === sortedReports.length - 1;
+          
+          if (!isFirstVersion) {
+            const previousReport = sortedReports[index + 1];
+            
+            // Compare scores
+            if (report.global_score !== previousReport.global_score) {
+              changes.push({
+                clause: "Score global",
+                content: `Le score est passé de ${previousReport.global_score}/100 à ${report.global_score}/100`,
+                severity: report.global_score > previousReport.global_score ? "bas" : "haut",
+                previousSeverity: "moyen",
+              });
+            }
+            
+            // Compare clauses
+            const currentClauseTypes = new Set(report.clauses.map(c => c.type));
+            const previousClauseTypes = new Set(previousReport.clauses.map(c => c.type));
+            
+            // Check for severity changes and new clauses
+            report.clauses.forEach(currentClause => {
+              const prevClause = previousReport.clauses.find(c => c.type === currentClause.type);
+              
+              if (!prevClause) {
+                // New clause detected
+                changes.push({
+                  clause: clauseTitles[currentClause.type] || currentClause.type,
+                  content: `Nouvelle clause détectée`,
+                  severity: mapSeverity(currentClause.severity),
+                  previousSeverity: "bas",
+                });
+              } else if (prevClause.severity !== currentClause.severity) {
+                // Severity changed
+                changes.push({
+                  clause: clauseTitles[currentClause.type] || currentClause.type,
+                  content: `La sévérité a changé de ${mapSeverity(prevClause.severity)} à ${mapSeverity(currentClause.severity)}`,
+                  severity: mapSeverity(currentClause.severity),
+                  previousSeverity: mapSeverity(prevClause.severity),
+                });
+              }
+            });
+            
+            // Check for removed clauses
+            previousReport.clauses.forEach(prevClause => {
+              if (!currentClauseTypes.has(prevClause.type)) {
+                changes.push({
+                  clause: clauseTitles[prevClause.type] || prevClause.type,
+                  content: `Clause retirée ou non détectée`,
+                  severity: "bas",
+                  previousSeverity: mapSeverity(prevClause.severity),
+                });
+              }
+            });
+          }
+
+          return {
+            id: `v${index + 1}`,
+            date: formattedDate,
+            score: report.global_score,
+            changes,
+            clauses,
+            isFirstAnalysis: isFirstVersion,
+            summary: isFirstVersion ? `Première analyse du site ${siteName}` : undefined,
+          };
+        });
+
+        setData({
+          name: siteName,
+          url: siteName,
+          versions,
+        });
+      } catch (err) {
+        console.error('Error fetching history detail:', err);
+        setError('Erreur lors du chargement de l\'historique');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [id]);
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 font-[family-name:var(--font-geist-sans)] selection:bg-zinc-800">
+        <Navbar />
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+          <div className="flex justify-center">
+            <div className="w-8 h-8 border-4 border-zinc-800 border-t-white rounded-full animate-spin"></div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Error or no data state
+  if (error || !data) {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 font-[family-name:var(--font-geist-sans)] selection:bg-zinc-800">
         <Navbar />
         <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
-          <h1 className="text-2xl font-bold text-white mb-4">Site introuvable</h1>
-          <p className="text-zinc-400 mb-8">L'historique pour ce site n'existe pas ou a été supprimé.</p>
+          <h1 className="text-2xl font-bold text-white mb-4">
+            {error ? 'Erreur' : 'Site introuvable'}
+          </h1>
+          <p className="text-zinc-400 mb-8">
+            {error || 'L\'historique pour ce site n\'existe pas ou a été supprimé.'}
+          </p>
           <Link href="/history" className="bg-white text-zinc-950 px-6 py-3 rounded-xl font-medium hover:bg-zinc-200 transition-colors">
             Retour à l'historique
           </Link>
@@ -865,6 +1043,7 @@ export default function HistoryDetail({ id }: { id: string }) {
                         <div className="space-y-3 mt-4">
                           {version.clauses?.map((clause: ClauseAnalysis) => {
                             const isClauseExpanded = expandedClauses[version.id]?.[clause.id];
+                            const isPlaceholder = clause.justification === "Clause non détectée ou non applicable";
                             
                             return (
                               <div 
@@ -876,8 +1055,13 @@ export default function HistoryDetail({ id }: { id: string }) {
                                   onClick={() => toggleClause(version.id, clause.id)}
                                   className="w-full px-5 py-4 flex items-start gap-3 hover:bg-zinc-800/20 transition-colors text-left"
                                 >
-                                  {/* Score Dot */}
-                                  <div className={`w-3 h-3 rounded-full ${getScoreDotColor(clause.score)} flex-shrink-0 mt-1.5 shadow-lg`}></div>
+                                  {/* Severity Dot */}
+                                  <div className={`w-3 h-3 rounded-full flex-shrink-0 mt-1.5 shadow-lg ${
+                                    isPlaceholder ? 'bg-red-500' : 
+                                    clause.severity === "haut" ? 'bg-red-500' :
+                                    clause.severity === "moyen" ? 'bg-orange-500' :
+                                    'bg-green-500'
+                                  }`}></div>
                                   
                                   <div className="flex-1">
                                     <div className="flex items-start justify-between gap-4 mb-1">
@@ -886,11 +1070,6 @@ export default function HistoryDetail({ id }: { id: string }) {
                                       </h4>
                                       
                                       <div className="flex items-center gap-3">
-                                        {/* Score Badge */}
-                                        <span className={`text-xs font-semibold ${getScoreColor(clause.score)} whitespace-nowrap`}>
-                                          {clause.score}/100
-                                        </span>
-                                        
                                         {/* Expand Arrow */}
                                         <svg className={`w-4 h-4 text-zinc-400 transition-transform flex-shrink-0 ${isClauseExpanded ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path>
@@ -937,17 +1116,19 @@ export default function HistoryDetail({ id }: { id: string }) {
                                         </div>
                                       </div>
 
-                                      {/* Severity Level */}
-                                      <div className="flex items-center gap-2">
-                                        <span className="text-xs font-medium text-zinc-300">Niveau de sévérité :</span>
-                                        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${
-                                          clause.severity === "haut" ? "bg-red-500/10 text-red-400 border-red-500/20" :
-                                          clause.severity === "moyen" ? "bg-orange-500/10 text-orange-400 border-orange-500/20" :
-                                          "bg-green-500/10 text-green-400 border-green-500/20"
-                                        }`}>
-                                          {clause.severity}
-                                        </span>
-                                      </div>
+                                      {/* Severity Level - only show if not placeholder */}
+                                      {!isPlaceholder && (
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-xs font-medium text-zinc-300">Niveau de sévérité :</span>
+                                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${
+                                            clause.severity === "haut" ? "bg-red-500/10 text-red-400 border-red-500/20" :
+                                            clause.severity === "moyen" ? "bg-orange-500/10 text-orange-400 border-orange-500/20" :
+                                            "bg-green-500/10 text-green-400 border-green-500/20"
+                                          }`}>
+                                            {clause.severity}
+                                          </span>
+                                        </div>
+                                      )}
 
                                       {/* Score Justification */}
                                       <div>

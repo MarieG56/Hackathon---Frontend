@@ -1,38 +1,137 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import Navbar from "./Navbar";
+import { getAllReports, Report } from "@/services/reportService";
 
-// Mock data for dashboard stats
-const mockDashboardData = {
-  totalSites: 6,
-  averageScore: 68,
+interface DashboardData {
+  totalSites: number;
+  averageScore: number;
   lastReport: {
-    name: "Cdiscount",
-    url: "https://clients.cdiscount.com/Simple/Cgv.aspx",
-    score: 45,
-    date: "25/03/2026",
-    id: 2
-  },
+    name: string;
+    url: string;
+    score: number;
+    date: string;
+    id: number;
+  } | null;
   bestRating: {
-    name: "Netflix",
-    score: 85,
-    id: 4
-  },
+    name: string;
+    score: number;
+    id: number;
+  } | null;
   worstRating: {
-    name: "Cdiscount",
-    score: 45,
-    id: 2
-  },
-  recentAnalyses: [
-    { id: 2, name: "Cdiscount", score: 45, date: "25/03/2026" },
-    { id: 1, name: "Amazon", score: 60, date: "24/03/2026" },
-    { id: 5, name: "Spotify", score: 72, date: "20/03/2026" },
-    { id: 6, name: "Dropbox", score: 68, date: "18/03/2026" },
-  ]
-};
+    name: string;
+    score: number;
+    id: number;
+  } | null;
+  recentAnalyses: Array<{
+    id: number;
+    name: string;
+    score: number;
+    date: string;
+  }>;
+}
 
 export default function Dashboard() {
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+        const reports = await getAllReports();
+
+        if (reports.length === 0) {
+          setDashboardData({
+            totalSites: 0,
+            averageScore: 0,
+            lastReport: null,
+            bestRating: null,
+            worstRating: null,
+            recentAnalyses: [],
+          });
+          setIsLoading(false);
+          return;
+        }
+
+        // Group reports by site and keep only the most recent one for each site
+        const siteMap = new Map<string, typeof reports[0]>();
+        reports.forEach((report) => {
+          const existing = siteMap.get(report.site);
+          if (!existing || new Date(report.analyzed_at) > new Date(existing.analyzed_at)) {
+            siteMap.set(report.site, report);
+          }
+        });
+        
+        // Convert to array of unique sites (most recent report per site)
+        const uniqueSiteReports = Array.from(siteMap.values());
+
+        const totalSites = uniqueSiteReports.length;
+        const averageScore = Math.round(
+          uniqueSiteReports.reduce((sum, report) => sum + report.global_score, 0) / totalSites
+        );
+
+        const formatDate = (dateStr: string) => {
+          const date = new Date(dateStr);
+          return `${date.getDate().toString().padStart(2, '0')}/${(date.getMonth() + 1).toString().padStart(2, '0')}/${date.getFullYear()}`;
+        };
+
+        const sortedByDate = [...uniqueSiteReports].sort((a, b) => 
+          new Date(b.analyzed_at).getTime() - new Date(a.analyzed_at).getTime()
+        );
+        const lastReport = sortedByDate[0];
+
+        const sortedByScore = [...uniqueSiteReports].sort((a, b) => b.global_score - a.global_score);
+        const bestRating = sortedByScore[0];
+        const worstRating = sortedByScore[sortedByScore.length - 1];
+
+        // Recent analyses should show all analyses (not grouped), sorted by date
+        const allSortedByDate = [...reports].sort((a, b) => 
+          new Date(b.analyzed_at).getTime() - new Date(a.analyzed_at).getTime()
+        );
+        const recentAnalyses = allSortedByDate.slice(0, 4).map(report => ({
+          id: report.id || 0,
+          name: report.site,
+          score: report.global_score,
+          date: formatDate(report.analyzed_at),
+        }));
+
+        setDashboardData({
+          totalSites,
+          averageScore,
+          lastReport: {
+            name: lastReport.site,
+            url: lastReport.site,
+            score: lastReport.global_score,
+            date: formatDate(lastReport.analyzed_at),
+            id: lastReport.id || 0,
+          },
+          bestRating: {
+            name: bestRating.site,
+            score: bestRating.global_score,
+            id: bestRating.id || 0,
+          },
+          worstRating: {
+            name: worstRating.site,
+            score: worstRating.global_score,
+            id: worstRating.id || 0,
+          },
+          recentAnalyses,
+        });
+      } catch (err) {
+        console.error('Error fetching dashboard data:', err);
+        setError('Erreur lors du chargement du tableau de bord');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
   const getScoreColor = (score: number) => {
     if (score >= 76) return "text-green-400";
     if (score >= 50) return "text-orange-400";
@@ -57,8 +156,28 @@ export default function Dashboard() {
           <p className="text-zinc-400">Aperçu de vos analyses de CGV</p>
         </header>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
+        {isLoading ? (
+          <div className="flex justify-center py-20">
+            <div className="w-8 h-8 border-4 border-zinc-800 border-t-white rounded-full animate-spin"></div>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <p className="text-zinc-400 mb-4">{error}</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="px-6 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl transition-colors"
+            >
+              Réessayer
+            </button>
+          </div>
+        ) : !dashboardData || dashboardData.totalSites === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <p className="text-zinc-400">Aucune analyse disponible pour le moment.</p>
+          </div>
+        ) : (
+          <>
+            {/* Stats Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
           
           {/* Total Sites Analyzed */}
           <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-2xl p-6 hover:bg-zinc-900/60 transition-all">
@@ -70,7 +189,7 @@ export default function Dashboard() {
                 </svg>
               </div>
             </div>
-            <p className="text-3xl font-bold text-white">{mockDashboardData.totalSites}</p>
+            <p className="text-3xl font-bold text-white">{dashboardData.totalSites}</p>
           </div>
 
           {/* Average Score */}
@@ -83,8 +202,8 @@ export default function Dashboard() {
                 </svg>
               </div>
             </div>
-            <p className={`text-3xl font-bold ${getScoreColor(mockDashboardData.averageScore)}`}>
-              {mockDashboardData.averageScore}/100
+            <p className={`text-3xl font-bold ${getScoreColor(dashboardData.averageScore)}`}>
+              {dashboardData.averageScore}/100
             </p>
           </div>
 
@@ -98,10 +217,14 @@ export default function Dashboard() {
                 </svg>
               </div>
             </div>
-            <p className="text-3xl font-bold text-green-400">{mockDashboardData.bestRating.score}/100</p>
-            <Link href={`/history/${mockDashboardData.bestRating.id}`} className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors mt-2 inline-block">
-              {mockDashboardData.bestRating.name}
-            </Link>
+            {dashboardData.bestRating && (
+              <>
+                <p className="text-3xl font-bold text-green-400">{dashboardData.bestRating.score}/100</p>
+                <Link href={`/history/${dashboardData.bestRating.id}`} className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors mt-2 inline-block">
+                  {dashboardData.bestRating.name}
+                </Link>
+              </>
+            )}
           </div>
 
         </div>
@@ -124,52 +247,49 @@ export default function Dashboard() {
               </Link>
             </div>
 
-            <div className="space-y-4">
-              {/* Site Info */}
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h3 className="text-lg font-medium text-white mb-1">{mockDashboardData.lastReport.name}</h3>
-                  <a 
-                    href={mockDashboardData.lastReport.url} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="text-sm text-zinc-400 hover:text-white transition-colors truncate max-w-md inline-block"
+            {dashboardData.lastReport && (
+              <div className="space-y-4">
+                {/* Site Info */}
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-medium text-white mb-1">{dashboardData.lastReport.name}</h3>
+                    <span className="text-sm text-zinc-400 truncate max-w-md inline-block">
+                      {dashboardData.lastReport.url}
+                    </span>
+                  </div>
+                  <div className={`px-4 py-2 rounded-xl font-semibold border ${getScoreBgColor(dashboardData.lastReport.score)}`}>
+                    <span className={`text-2xl ${getScoreColor(dashboardData.lastReport.score)}`}>
+                      {dashboardData.lastReport.score}
+                    </span>
+                    <span className="text-zinc-500 text-sm">/100</span>
+                  </div>
+                </div>
+
+                {/* Analysis Date */}
+                <div className="flex items-center gap-2 text-sm text-zinc-500">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                  </svg>
+                  Analysé le {dashboardData.lastReport.date}
+                </div>
+
+                {/* Quick Actions */}
+                <div className="flex flex-wrap gap-3 pt-4">
+                  <Link 
+                    href={`/history/${dashboardData.lastReport.id}`}
+                    className="px-4 py-2 bg-white text-zinc-950 rounded-lg text-sm font-medium hover:bg-zinc-200 transition-colors"
                   >
-                    {mockDashboardData.lastReport.url}
-                  </a>
+                    Voir l'historique
+                  </Link>
+                  <Link 
+                    href="/report"
+                    className="px-4 py-2 bg-zinc-800 text-white rounded-lg text-sm font-medium hover:bg-zinc-700 transition-colors border border-zinc-700"
+                  >
+                    Voir les détails
+                  </Link>
                 </div>
-                <div className={`px-4 py-2 rounded-xl font-semibold border ${getScoreBgColor(mockDashboardData.lastReport.score)}`}>
-                  <span className={`text-2xl ${getScoreColor(mockDashboardData.lastReport.score)}`}>
-                    {mockDashboardData.lastReport.score}
-                  </span>
-                  <span className="text-zinc-500 text-sm">/100</span>
-                </div>
               </div>
-
-              {/* Analysis Date */}
-              <div className="flex items-center gap-2 text-sm text-zinc-500">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                </svg>
-                Analysé le {mockDashboardData.lastReport.date}
-              </div>
-
-              {/* Quick Actions */}
-              <div className="flex flex-wrap gap-3 pt-4">
-                <Link 
-                  href={`/history/${mockDashboardData.lastReport.id}`}
-                  className="px-4 py-2 bg-white text-zinc-950 rounded-lg text-sm font-medium hover:bg-zinc-200 transition-colors"
-                >
-                  Voir l'historique
-                </Link>
-                <Link 
-                  href="/report"
-                  className="px-4 py-2 bg-zinc-800 text-white rounded-lg text-sm font-medium hover:bg-zinc-700 transition-colors border border-zinc-700"
-                >
-                  Voir les détails
-                </Link>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Needs Attention Card */}
@@ -183,31 +303,33 @@ export default function Dashboard() {
               <h2 className="text-lg font-semibold text-white">À surveiller</h2>
             </div>
             
-            <div className="space-y-3">
-              <div>
-                <Link href={`/history/${mockDashboardData.worstRating.id}`} className="text-base font-medium text-white hover:text-zinc-300 transition-colors">
-                  {mockDashboardData.worstRating.name}
-                </Link>
-                <div className="flex items-center gap-2 mt-2">
-                  <span className="text-2xl font-bold text-red-400">{mockDashboardData.worstRating.score}</span>
-                  <span className="text-sm text-zinc-500">/100</span>
+            {dashboardData.worstRating && (
+              <div className="space-y-3">
+                <div>
+                  <Link href={`/history/${dashboardData.worstRating.id}`} className="text-base font-medium text-white hover:text-zinc-300 transition-colors">
+                    {dashboardData.worstRating.name}
+                  </Link>
+                  <div className="flex items-center gap-2 mt-2">
+                    <span className="text-2xl font-bold text-red-400">{dashboardData.worstRating.score}</span>
+                    <span className="text-sm text-zinc-500">/100</span>
+                  </div>
                 </div>
+                
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  Ce site présente des clauses nécessitant une attention particulière.
+                </p>
+                
+                <Link 
+                  href={`/history/${dashboardData.worstRating.id}`}
+                  className="inline-flex items-center gap-1 text-sm text-red-400 hover:text-red-300 transition-colors mt-2"
+                >
+                  Voir les détails
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"></path>
+                  </svg>
+                </Link>
               </div>
-              
-              <p className="text-sm text-zinc-400 leading-relaxed">
-                Ce site présente des clauses nécessitant une attention particulière.
-              </p>
-              
-              <Link 
-                href={`/history/${mockDashboardData.worstRating.id}`}
-                className="inline-flex items-center gap-1 text-sm text-red-400 hover:text-red-300 transition-colors mt-2"
-              >
-                Voir les détails
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"></path>
-                </svg>
-              </Link>
-            </div>
+            )}
           </div>
 
         </div>
@@ -238,7 +360,7 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/50">
-                {mockDashboardData.recentAnalyses.map((item) => (
+                {dashboardData.recentAnalyses.map((item) => (
                   <tr key={item.id} className="hover:bg-zinc-800/30 transition-colors">
                     <td className="px-6 py-4">
                       <span className="font-medium text-white">{item.name}</span>
@@ -270,6 +392,8 @@ export default function Dashboard() {
             </table>
           </div>
         </div>
+          </>
+        )}
 
       </main>
     </div>

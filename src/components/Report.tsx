@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Navbar from "./Navbar";
 import { getPreferences, ClausePreference } from "@/utils/preferences";
+import { getAllReports, Report as ApiReport, mapSeverity } from "@/services/reportService";
 
 interface ClauseAnalysis {
   id: string;
@@ -14,85 +15,122 @@ interface ClauseAnalysis {
   justification: string;
 }
 
-// Mock data for the latest report (based on Cdiscount CGV)
-// In production, this would come from your API endpoint with the actual analysis timestamp
-const mockReportData = {
-  siteName: "Cdiscount",
-  siteUrl: "https://clients.cdiscount.com/Simple/Cgv.aspx",
-  analysisDate: "25/03/2026 à 15h42", // This will come from the API when the analysis was performed
-  globalScore: 45,
-  clauses: [
-    {
-      id: "personal_data",
-      title: "Collecte et utilisation des données personnelles",
-      severity: "haut" as const,
-      score: 42,
-      summary: "Cdiscount utilise des technologies de tracking étendues avec partage de données à des partenaires publicitaires...",
-      fullContent: "**Données collectées:** Le site collecte un identifiant d'équipement (Device fingerprinting) via ThreatMetrix, l'historique de navigation, les données d'achat, et les préférences utilisateur.\n\n**Méthodes d'utilisation:** Ces données sont utilisées pour le ciblage publicitaire, l'amélioration des recommandations, et partagées avec de nombreux partenaires publicitaires tiers.\n\n**Droits de l'utilisateur sur les données:** Le mécanisme d'opt-out est complexe et peu accessible pour l'utilisateur moyen. Les cookies de tracking sont activés par défaut sans consentement préalable clair.",
-      justification: "Utilisation extensive de technologies de tracking avec partage étendu à des tiers et mécanisme d'opt-out peu accessible.",
-    },
-    {
-      id: "third_party",
-      title: "Revente ou partage avec des tiers",
-      severity: "haut" as const,
-      score: 38,
-      summary: "Les données peuvent être revendues à des partenaires commerciaux et publicitaires...",
-      fullContent: "**Partage avec des partenaires:** Les CGV autorisent le partage de données personnelles avec des partenaires commerciaux pour l'amélioration des services et le marketing ciblé.\n\n**Revente à des tiers:** Les données peuvent être revendues à des fins de ciblage publicitaire. La liste des partenaires tiers n'est pas clairement communiquée.\n\n**Transferts internationaux:** Possibilité de transferts de données vers des pays hors UE sans garanties suffisantes. Le consentement implicite est présumé par la simple utilisation du site.",
-      justification: "Autorisation large de revente de données sans transparence sur les destinataires et sans consentement explicite.",
-    },
-    {
-      id: "abusive",
-      title: "Clauses potentiellement abusives",
-      severity: "haut" as const,
-      score: 40,
-      summary: "Cdiscount se réserve des droits unilatéraux très étendus sans justification claire...",
-      fullContent: "**Droits de recours limités:** Le site se réserve le droit de refuser, annuler ou suspendre une commande sans justification détaillée. Les critères de suspension ou d'annulation sont vagues et laissent une large marge d'interprétation au vendeur.\n\n**Modifications unilatérales:** Les CGV peuvent être modifiées à tout moment sans notification préalable aux utilisateurs existants.\n\n**Limitations de responsabilité excessives:** Le compte client peut être suspendu ou fermé de manière discrétionnaire. La plateforme limite sa responsabilité de manière extensive en cas de problème.",
-      justification: "Droits de refus et suspension très larges sans garanties suffisantes pour le consommateur, modification unilatérale des CGV sans notification.",
-    },
-    {
-      id: "retention",
-      title: "Durée de conservation des données",
-      severity: "moyen" as const,
-      score: 52,
-      summary: "Les données sont conservées pendant des durées très étendues sans justification claire...",
-      fullContent: "**Durée de stockage:** Les informations personnelles sont conservées pendant 5 ans après la fermeture du compte, durée qui dépasse les standards habituels du secteur (généralement 2-3 ans).\n\n**Conditions de suppression:** Le droit à l'effacement n'est pas clairement expliqué et les procédures pour exercer ce droit sont complexes. Certaines données peuvent être conservées indéfiniment pour des raisons de conformité légale sans détails précis.",
-      justification: "Durée de conservation excessive et supérieure aux standards, manque de clarté sur le droit à l'effacement.",
-    },
-    {
-      id: "recourse",
-      title: "Droits de recours et de rétractation",
-      severity: "moyen" as const,
-      score: 53,
-      summary: "Le droit de rétractation est respecté mais les procédures de recours sont complexes...",
-      fullContent: "**Droit de rétractation:** Cdiscount respecte le délai légal de rétractation de 14 jours pour la plupart des produits. Les frais de retour peuvent rester à la charge du consommateur dans certains cas non explicités.\n\n**Médiation et litiges:** Les procédures de recours et de médiation ne sont pas clairement détaillées. Le service de médiation FEVAD est mentionné mais les modalités d'accès ne sont pas simplifiées.\n\n**Juridiction compétente:** Les tribunaux français sont désignés comme compétents, conformément à la réglementation européenne.",
-      justification: "Respect du minimum légal mais procédures complexes et frais de retour ambigus.",
-    },
-  ]
+// Map clause types to display titles
+const clauseTitles: Record<string, string> = {
+  personal_data: "Collecte et utilisation des données personnelles",
+  third_party: "Revente ou partage avec des tiers",
+  abusive: "Clauses potentiellement abusives",
+  retention: "Durée de conservation des données",
+  recourse: "Droits de recours et de rétractation",
 };
+
+// All expected clause types in order
+const expectedClauseTypes = ["personal_data", "third_party", "abusive", "retention", "recourse"];
 
 export default function Report() {
   const [expandedClauses, setExpandedClauses] = useState<Record<string, boolean>>({});
   const [showAllClauses, setShowAllClauses] = useState(false);
   const [userPreferences, setUserPreferences] = useState<ClausePreference[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [reportData, setReportData] = useState<{
+    siteName: string;
+    siteUrl: string;
+    analysisDate: string;
+    globalScore: number;
+    clauses: ClauseAnalysis[];
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  // Load user preferences
+  // Load user preferences and report data
   useEffect(() => {
-    const loadPreferences = async () => {
-      const prefs = await getPreferences();
-      if (prefs) {
-        setUserPreferences(prefs);
+    const loadData = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+
+        const [prefs, reports] = await Promise.all([
+          getPreferences(),
+          getAllReports(),
+        ]);
+
+        if (prefs) {
+          setUserPreferences(prefs);
+        }
+
+        if (reports && reports.length > 0) {
+          const latestReport = reports[0];
+          
+          // Group clauses by type and merge duplicates
+          const clausesByType = new Map<string, typeof latestReport.clauses[0][]>();
+          latestReport.clauses.forEach(clause => {
+            if (!clausesByType.has(clause.type)) {
+              clausesByType.set(clause.type, []);
+            }
+            clausesByType.get(clause.type)!.push(clause);
+          });
+          
+          // Create clauses for all expected types, including missing ones
+          const transformedClauses: ClauseAnalysis[] = expectedClauseTypes.map(type => {
+            const clauseList = clausesByType.get(type);
+            
+            if (!clauseList || clauseList.length === 0) {
+              // Missing clause - show placeholder with red warning
+              return {
+                id: type,
+                title: clauseTitles[type] || type,
+                severity: "haut" as const,
+                score: 0,
+                summary: "Aucune information fournie pour cette clause lors de l'analyse.",
+                fullContent: "Aucune information n'a été fournie pour cette clause lors de l'analyse automatique des CGV. Cela peut signifier que cette problématique n'a pas été détectée ou qu'elle n'est pas applicable aux conditions générales de ce site.",
+                justification: "Clause non détectée ou non applicable",
+              };
+            }
+            
+            const firstClause = clauseList[0];
+            // If there are duplicates, combine their content
+            const combinedContent = clauseList.length > 1 
+              ? clauseList.map(c => c.content).join('\n\n---\n\n')
+              : firstClause.content;
+            
+            return {
+              id: type,
+              title: clauseTitles[type] || type,
+              severity: mapSeverity(firstClause.severity),
+              score: firstClause.score_impact,
+              summary: combinedContent.substring(0, 150) + '...',
+              fullContent: combinedContent,
+              justification: `Impact sur le score : ${firstClause.score_impact}${clauseList.length > 1 ? ` (${clauseList.length} occurrences combinées)` : ''}`,
+            };
+          });
+
+          const analysisDate = new Date(latestReport.analyzed_at);
+          const formattedDate = `${analysisDate.getDate().toString().padStart(2, '0')}/${(analysisDate.getMonth() + 1).toString().padStart(2, '0')}/${analysisDate.getFullYear()} à ${analysisDate.getHours().toString().padStart(2, '0')}h${analysisDate.getMinutes().toString().padStart(2, '0')}`;
+
+          setReportData({
+            siteName: latestReport.site,
+            siteUrl: latestReport.site,
+            analysisDate: formattedDate,
+            globalScore: latestReport.global_score,
+            clauses: transformedClauses,
+          });
+        }
+      } catch (err) {
+        console.error('Error loading report:', err);
+        setError('Erreur lors du chargement du rapport');
+      } finally {
+        setIsLoading(false);
       }
-      setIsLoading(false);
     };
-    loadPreferences();
+    loadData();
   }, []);
 
   // Filter and sort clauses based on user preferences
   const displayedClauses = useMemo(() => {
+    if (!reportData) return [];
+
     // If no preferences are saved, show all clauses in default order
     if (userPreferences.length === 0) {
-      return mockReportData.clauses;
+      return reportData.clauses;
     }
 
     // Get only checked preferences
@@ -107,10 +145,10 @@ export default function Report() {
     if (showAllClauses) {
       // Separate selected and unselected clauses
       const selectedClauses = checkedPrefs
-        .map(pref => mockReportData.clauses.find(clause => clause.id === pref.id))
+        .map(pref => reportData.clauses.find(clause => clause.id === pref.id))
         .filter((clause): clause is ClauseAnalysis => clause !== undefined);
       
-      const unselectedClauses = mockReportData.clauses
+      const unselectedClauses = reportData.clauses
         .filter(clause => !checkedPrefs.some(pref => pref.id === clause.id));
       
       // Return selected first (in preference order), then unselected
@@ -120,11 +158,11 @@ export default function Report() {
     // Default: only show selected clauses in user's preferred order
     // Map preferences to clauses in the order they appear in preferences
     const sorted = checkedPrefs
-      .map(pref => mockReportData.clauses.find(clause => clause.id === pref.id))
+      .map(pref => reportData.clauses.find(clause => clause.id === pref.id))
       .filter((clause): clause is ClauseAnalysis => clause !== undefined);
     
     return sorted;
-  }, [showAllClauses, userPreferences]);
+  }, [reportData, showAllClauses, userPreferences]);
 
   const toggleClause = (clauseId: string) => {
     setExpandedClauses(prev => ({
@@ -160,39 +198,48 @@ export default function Report() {
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         
-        {/* Header */}
-        <div className="mb-10 text-center">
-          <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight mb-3">
-            Rapport d'analyse des CGV du site{" "}
-            <a 
-              href={mockReportData.siteUrl} 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="text-white hover:underline underline-offset-4 decoration-zinc-500"
-            >
-              {mockReportData.siteName}
-            </a>
-          </h1>
-          <p className="text-sm text-zinc-400 mb-6">
-            (le {mockReportData.analysisDate})
-          </p>
-          
-          {/* Global Score */}
-          <div className="inline-flex items-center gap-3 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl px-8 py-4 shadow-xl backdrop-blur-sm">
-            <span className="text-lg font-medium text-zinc-300">Note globale :</span>
-            <span className={`text-3xl font-bold ${getScoreColor(mockReportData.globalScore)}`}>
-              {mockReportData.globalScore}/100
-            </span>
-          </div>
-        </div>
-
         {/* Loading State */}
         {isLoading ? (
           <div className="flex justify-center py-20">
             <div className="w-8 h-8 border-4 border-zinc-800 border-t-white rounded-full animate-spin"></div>
           </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <p className="text-zinc-400 mb-4">{error}</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="px-6 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl transition-colors"
+            >
+              Réessayer
+            </button>
+          </div>
+        ) : !reportData ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <p className="text-zinc-400">Aucun rapport disponible pour le moment.</p>
+          </div>
         ) : (
           <>
+            {/* Header */}
+            <div className="mb-10 text-center">
+              <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight mb-3">
+                Rapport d'analyse des CGV du site{" "}
+                <span className="text-white">
+                  {reportData.siteName}
+                </span>
+              </h1>
+              <p className="text-sm text-zinc-400 mb-6">
+                (le {reportData.analysisDate})
+              </p>
+              
+              {/* Global Score */}
+              <div className="inline-flex items-center gap-3 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl px-8 py-4 shadow-xl backdrop-blur-sm">
+                <span className="text-lg font-medium text-zinc-300">Note globale :</span>
+                <span className={`text-3xl font-bold ${getScoreColor(reportData.globalScore)}`}>
+                  {reportData.globalScore}/100
+                </span>
+              </div>
+            </div>
+
             {/* No Preferences Warning - Only show if ALL preferences are unchecked */}
             {userPreferences.length > 0 && !showAllClauses && userPreferences.every(pref => !pref.checked) && (
               <div className="bg-orange-500/10 border border-orange-500/30 text-orange-300 px-6 py-4 rounded-2xl text-center mb-6">
@@ -207,6 +254,7 @@ export default function Report() {
             <div className="space-y-4 mb-6">
               {displayedClauses.map((clause) => {
             const isExpanded = expandedClauses[clause.id];
+            const isPlaceholder = clause.justification === "Clause non détectée ou non applicable";
             
             return (
               <div 
@@ -218,8 +266,13 @@ export default function Report() {
                   onClick={() => toggleClause(clause.id)}
                   className="w-full px-6 py-5 flex items-start gap-4 hover:bg-zinc-800/30 transition-colors text-left"
                 >
-                  {/* Score Dot */}
-                  <div className={`w-4 h-4 rounded-full ${getScoreDotColor(clause.score)} flex-shrink-0 mt-1 shadow-lg`}></div>
+                  {/* Severity Dot */}
+                  <div className={`w-4 h-4 rounded-full flex-shrink-0 mt-1 shadow-lg ${
+                    isPlaceholder ? 'bg-red-500' : 
+                    clause.severity === "haut" ? 'bg-red-500' :
+                    clause.severity === "moyen" ? 'bg-orange-500' :
+                    'bg-green-500'
+                  }`}></div>
                   
                   <div className="flex-1">
                     <div className="flex items-start justify-between gap-4 mb-2">
@@ -228,11 +281,6 @@ export default function Report() {
                       </h3>
                       
                       <div className="flex items-center gap-3">
-                        {/* Score Badge */}
-                        <span className={`text-sm font-semibold ${getScoreColor(clause.score)} whitespace-nowrap`}>
-                          {clause.score}/100
-                        </span>
-                        
                         {/* Expand Arrow */}
                         <svg className={`w-5 h-5 text-zinc-400 transition-transform flex-shrink-0 ${isExpanded ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path>
@@ -279,17 +327,19 @@ export default function Report() {
                         </div>
                       </div>
 
-                      {/* Severity Level */}
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-zinc-300">Niveau de sévérité :</span>
-                        <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${
-                          clause.severity === "haut" ? "bg-red-500/10 text-red-400 border-red-500/20" :
-                          clause.severity === "moyen" ? "bg-orange-500/10 text-orange-400 border-orange-500/20" :
-                          "bg-green-500/10 text-green-400 border-green-500/20"
-                        }`}>
-                          {clause.severity}
-                        </span>
-                      </div>
+                      {/* Severity Level - only show if not placeholder */}
+                      {!isPlaceholder && (
+                        <div className="flex items-center gap-3">
+                          <span className="text-sm font-medium text-zinc-300">Niveau de sévérité :</span>
+                          <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+                            clause.severity === "haut" ? "bg-red-500/10 text-red-400 border-red-500/20" :
+                            clause.severity === "moyen" ? "bg-orange-500/10 text-orange-400 border-orange-500/20" :
+                            "bg-green-500/10 text-green-400 border-green-500/20"
+                          }`}>
+                            {clause.severity}
+                          </span>
+                        </div>
+                      )}
 
                       {/* Score Justification */}
                       <div>
