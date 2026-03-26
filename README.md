@@ -1,93 +1,198 @@
 # CGV Analyzer - Frontend
 
-Ce projet est l'interface web de l'application **CGV Analyzer**, développée dans le cadre du Hackathon. L'application permet aux utilisateurs d'analyser, de comprendre et de suivre l'historique des modifications des Conditions Générales de Vente (CGV) de différents sites web.
+This project is the web interface for the **CGV Analyzer** application, developed as part of the Hackathon. The application allows users to analyze, understand, and track the history of changes in Terms and Conditions (CGV) from various websites.
 
-## 🚀 Technologies utilisées
+## 🚀 Technologies Used
 
-Ce projet a été initialisé avec [Next.js](https://nextjs.org) et utilise les technologies suivantes :
+This project was initialized with [Next.js](https://nextjs.org) and uses the following technologies:
 
-- **Framework** : [Next.js 15](https://nextjs.org/) (App Router)
-- **Langage** : [TypeScript](https://www.typescriptlang.org/)
-- **Styling** : [Tailwind CSS](https://tailwindcss.com/)
-- **Gestion de formulaires** : [Formik](https://formik.org/) & [Yup](https://github.com/jquense/yup)
-- **Drag-and-drop** : [@hello-pangea/dnd](https://github.com/hello-pangea/dnd) pour la réorganisation des préférences
-- **Authentification** : Gestion JWT via `chrome.storage.local` (prioritaire) avec fallback vers `localStorage` pour le développement.
+- **Framework**: [Next.js 15](https://nextjs.org/) (App Router)
+- **Language**: [TypeScript](https://www.typescriptlang.org/)
+- **Styling**: [Tailwind CSS](https://tailwindcss.com/)
+- **Form Management**: [Formik](https://formik.org/) & [Yup](https://github.com/jquense/yup)
+- **Drag-and-drop**: [@hello-pangea/dnd](https://github.com/hello-pangea/dnd) for preferences reordering
+- **Authentication**: JWT management via `chrome.storage.local` (priority) with fallback to `localStorage` for development.
 
-## 📁 Structure du projet
+## 📁 Project Structure
 
-La structure principale du projet se trouve dans le dossier `src/` :
+The main project structure is located in the `src/` folder:
 
-- `app/` : Contient les routes de l'application (Next.js App Router).
-  - `/login` : Page de connexion.
-  - `/register` : Page de création de compte.
-  - `/dashboard` : Tableau de bord principal (page d'accueil après connexion).
-  - `/report` : Page du dernier rapport d'analyse.
-  - `/history` : Liste de l'historique des analyses.
-  - `/history/[id]` : Détails de l'historique d'un site spécifique.
-  - `/preferences` : Gestion des préférences d'affichage des clauses.
-  - `/settings` : Modification des données utilisateur (email, mot de passe).
-- `components/` : Composants React réutilisables (Navbar, AuthForm, History, etc.).
-- `utils/` : Fonctions utilitaires (ex: `auth.ts` pour la gestion du token JWT, `preferences.ts` pour les préférences utilisateur).
-- `styles/` : Fichiers CSS globaux.
+- `app/`: Contains application routes (Next.js App Router).
+  - `/login`: Login page.
+  - `/register`: Account creation page.
+  - `/dashboard`: Main dashboard (home page after login).
+  - `/report`: Latest analysis report page.
+  - `/history`: List of analysis history.
+  - `/history/[id]`: History details for a specific site.
+  - `/preferences`: Clause display preferences management.
+  - `/settings`: User data modification (email, password).
+- `components/`: Reusable React components (Navbar, AuthForm, History, etc.).
+- `services/`: Services for API calls (authentication, reports).
+- `utils/`: Utility functions (e.g., `auth.ts` for JWT token management, `preferences.ts` for user preferences).
+- `styles/`: Global CSS files.
 
-## 🛠️ Installation et lancement
+## 🛠️ Installation and Setup
 
-1. **Cloner le dépôt** (si ce n'est pas déjà fait) :
+1. **Clone the repository** (if not already done):
    ```bash
    git clone https://git.hackathon26.alt-tech.bzh/niji/front.git
    cd front
    ```
 
-2. **Installer les dépendances** :
+2. **Install dependencies**:
    ```bash
    npm install
    ```
 
-3. **Lancer le serveur de développement** :
+3. **Configure environment variables**:
+   Create a `.env.local` file at the project root:
+   ```bash
+   NEXT_PUBLIC_API_URL=http://localhost:8080
+   ```
+   This variable points to the backend API URL.
+
+4. **Launch the backend server** (required):
+   Make sure the backend server is running. See the [backend repository](https://git.hackathon26.alt-tech.bzh/niji/back) for instructions.
+   
+   With Docker:
+   ```bash
+   cd ../back
+   docker compose up
+   ```
+
+5. **Launch the development server**:
    ```bash
    npm run dev
    ```
 
-4. **Accéder à l'application** :
-   Ouvrez [http://localhost:3000](http://localhost:3000) dans votre navigateur.
+6. **Access the application**:
+   Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-## 📊 Catégories de clauses
+## 📊 Clause Categories
 
-L'application analyse les CGV selon 5 catégories standardisées :
+The application analyzes Terms and Conditions according to 5 standardized categories:
 
-- **`personal_data`** : Collecte et utilisation des données personnelles
-- **`third_party`** : Revente ou partage avec des tiers
-- **`abusive`** : Clauses potentiellement abusives
-- **`retention`** : Durée de conservation des données
-- **`recourse`** : Droits de recours et de rétractation
+- **`personal_data`**: Collection and use of personal data
+- **`third_party`**: Resale or sharing with third parties
+- **`abusive`**: Potentially abusive clauses
+- **`retention`**: Data retention period
+- **`recourse`**: Rights of recourse and withdrawal
 
-Chaque catégorie reçoit un score et un niveau de sévérité (bas, moyen, haut) qui contribuent au score global du site.
+Each category receives a score and severity level (low, medium, high) that contribute to the site's overall score.
 
-## 🔒 Authentification (Mode Test)
+## 🔒 Authentication
 
-Actuellement, l'application utilise un système d'authentification mocké (simulé) en attendant la connexion à l'API backend :
-- Vous pouvez entrer n'importe quelle adresse email valide et un mot de passe (min. 8 caractères) sur la page `/login` ou `/register`.
-- Un faux token JWT sera généré et sauvegardé pour vous permettre d'accéder aux routes protégées (`/dashboard`, `/history`, etc.).
+The application uses the backend API for authentication:
+- **Registration**: Create an account on `/register` with an email address and password (min. 8 characters).
+- **Login**: Log in on `/login` to obtain a JWT token.
+- The username is automatically derived from the email address during registration.
 
-### Stockage du token
-- **En production / avec l'extension** : Le token est stocké dans `chrome.storage.local` afin que l'extension Chrome puisse y accéder et vérifier l'authentification de l'utilisateur.
-- **En développement** : Si `chrome.storage.local` n'est pas disponible, le token est automatiquement stocké dans `localStorage` (avec un avertissement dans la console). Cela permet de développer et tester l'application dans un navigateur classique.
+### API Endpoints Used
+- `POST /auth/register`: Create a new account
+- `POST /auth/login`: Login and obtain JWT token
 
-## ⚙️ Préférences utilisateur
+### Token Storage
+- **In production / with extension**: The token is stored in `chrome.storage.local` so the Chrome extension can access it and verify user authentication.
+- **In development**: If `chrome.storage.local` is not available, the token is automatically stored in `localStorage` (with a warning in the console). This allows development and testing in a standard browser.
 
-Les utilisateurs peuvent personnaliser leur expérience via la page `/preferences` :
-- Sélection des clauses à afficher dans les rapports
-- Réorganisation par drag-and-drop de l'ordre de priorité
-- Sauvegarde automatique dans `chrome.storage.local`
-- Les préférences sont appliquées à tous les rapports d'analyse
+### Error Handling
+- Error 401: Incorrect credentials
+- Error 409: Email already in use (registration only)
 
-## 🔗 Intégration API (À venir)
+## ⚙️ User Preferences
 
-Pour connecter l'application au backend réel, les modifications suivantes devront être apportées :
-1. **Authentification** : Remplacer le `setTimeout` dans `src/components/AuthForm.tsx` par un véritable appel API (ex: `fetch('/api/login')`).
-2. **Historique** : Remplacer `mockHistoryData` dans `src/components/History.tsx` par un appel API récupérant la liste des sites.
-3. **Détails Historique** : Remplacer `mockDatabase` dans `src/components/HistoryDetail.tsx` par un appel API récupérant l'historique spécifique d'un ID.
+Users can customize their experience via the `/preferences` page:
+- Selection of clauses to display in reports
+- Drag-and-drop reordering by priority
+- Automatic saving to `chrome.storage.local`
+- Preferences are applied to all analysis reports
+
+## 🔌 Chrome Extension Integration
+
+The web application is designed to integrate with the Chrome extension:
+
+### Authentication Flow
+1. The extension checks if the user is logged in by consulting `chrome.storage.local`
+2. If not logged in, the extension redirects to `/login?returnTo=<original_url>`
+3. After successful login, the user is redirected to the original URL
+
+### Protected Routes
+- Protected routes (dashboard, history, report, etc.) automatically verify authentication
+- In case of unauthorized access, redirect to `/login` with the `returnTo` parameter
+
+### Data Sharing
+- The JWT token is stored in `chrome.storage.local` to be accessible by the extension
+- User preferences are also shared via `chrome.storage.local`
+
+## 🔗 API Integration
+
+### ✅ Integrated Features
+
+The following components use the backend API in real-time:
+
+1. **Authentication** (`src/services/authService.ts`)
+   - Registration and login with backend API
+   - Automatic JWT token management
+   - Post-login redirection with extension support
+
+2. **Reports** (`src/services/reportService.ts`)
+   - `GET /reports`: Retrieve all reports
+   - `GET /reports/:id`: Retrieve a specific report
+   - `POST /reports/text`: Analyze Terms and Conditions from text
+   - `POST /reports/pdf`: Analyze Terms and Conditions from PDF
+   - `DELETE /reports/:id`: Delete a report
+
+3. **Updated Components**
+   - `Dashboard`: Displays statistics and recent analyses from the API
+   - `History`: Lists all reports with filtering and sorting
+   - `HistoryDetail`: Displays complete version history for a specific site
+   - `Report`: Displays the latest analyzed report with user preferences
+
+### Advanced Features
+
+- **Intelligent Deduplication**: Sites appear only once in history and dashboard (most recent analysis)
+- **Missing Clause Handling**: All 5 standard clause types are always displayed, with visual indicators for missing data
+- **Version History**: Each site maintains a complete history of its analyses with automatic change detection (global score, new/removed clauses, severity changes)
+
+## 🧪 Development and Testing
+
+### Available Scripts
+```bash
+npm run dev       # Launch development server
+npm run build     # Compile application for production
+npm run start     # Launch application in production mode
+npm run lint      # Check code with ESLint
+```
+
+### Testing the Application
+
+1. **With local backend**:
+   - Make sure the backend is running on `http://localhost:8080`
+   - Create an account via `/register`
+   - Test Terms and Conditions analysis (requires a report created from the backend)
+
+2. **Without backend**:
+   - The application will display connection errors
+   - Authentication pages will work but requests will fail
+   - Use mocked data in `HistoryDetail` to test the UI
+
+### Application States
+
+Each main component manages three states:
+- **Loading**: Display a spinner during loading
+- **Error**: Error message with "Retry" button
+- **Empty**: Informative message when no data is available
+
+## 📝 Important Notes
+
+- **CORS**: The backend must allow requests from `http://localhost:3000`
+- **JWT Token**: The token is sent in the `Authorization: Bearer <token>` header
+- **Data Format**: Dates are in ISO 8601 format from the API and converted to French DD/MM/YYYY format for display
+- **Scores**: Scores are out of 100 with color thresholds:
+  - 🔴 Red: 0-49
+  - 🟠 Orange: 50-75
+  - 🟢 Green: 76-100
 
 ---
 
-*Projet généré avec `create-next-app`.*
+*Project generated with `create-next-app`.*
