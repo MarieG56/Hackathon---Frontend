@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import AuthForm from "@/components/AuthForm";
 
 export default function LoginPage() {
@@ -19,7 +20,15 @@ export default function LoginPage() {
         className="w-full max-w-md bg-zinc-900/50 backdrop-blur-xl border border-zinc-800/80 rounded-3xl p-8 sm:p-10 shadow-2xl"
         aria-live="polite"
       >
-        <AuthForm mode="login" />
+        <Suspense
+          fallback={
+            <div className="flex min-h-[200px] items-center justify-center text-sm text-zinc-500">
+              Chargement…
+            </div>
+          }
+        >
+          <AuthForm mode="login" />
+        </Suspense>
       </main>
     </div>
   );
