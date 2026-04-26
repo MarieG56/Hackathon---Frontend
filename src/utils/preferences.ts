@@ -54,7 +54,8 @@ export const getPreferences = async (): Promise<ClausePreference[] | null> => {
   if (typeof chrome !== "undefined" && chrome.storage?.local) {
     preferences = await new Promise((resolve) => {
       chrome.storage.local.get(["clausePreferences"], (result) => {
-        resolve(result.clausePreferences || null);
+        const raw = result.clausePreferences;
+        resolve(Array.isArray(raw) ? (raw as ClausePreference[]) : null);
       });
     });
   } else {

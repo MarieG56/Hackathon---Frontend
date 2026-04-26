@@ -22,7 +22,8 @@ export const getToken = async (): Promise<string | null> => {
   if (typeof chrome !== "undefined" && chrome.storage?.local) {
     return new Promise((resolve) => {
       chrome.storage.local.get(["jwt"], (result) => {
-        resolve(result.jwt || null);
+        const token = result.jwt;
+        resolve(typeof token === "string" ? token : null);
       });
     });
   } else {

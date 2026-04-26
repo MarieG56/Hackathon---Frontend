@@ -17,7 +17,8 @@ const getMockUsers = async (): Promise<MockUser[]> => {
   if (typeof chrome !== "undefined" && chrome.storage?.local) {
     return new Promise((resolve) => {
       chrome.storage.local.get([MOCK_USERS_KEY], (result) => {
-        resolve(result[MOCK_USERS_KEY] || []);
+        const raw = result[MOCK_USERS_KEY];
+        resolve(Array.isArray(raw) ? (raw as MockUser[]) : []);
       });
     });
   } else {
