@@ -67,7 +67,7 @@ export async function registerUser(email: string, name: string, password: string
       const errorData = await response.json().catch(() => ({}));
       console.error('Register failed:', response.status, errorData);
       
-      if (response.status === 400) {
+      if (response.status === 409) {
         return {
           success: false,
           message: 'Cet email est déjà utilisé',
