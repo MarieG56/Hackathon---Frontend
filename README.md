@@ -35,9 +35,12 @@ The main project structure is located in the `src/` folder:
 
 1. **Clone the repository** (if not already done):
    ```bash
-   git clone https://git.hackathon26.alt-tech.bzh/niji/front.git
-   cd front
+   git clone https://github.com/MarieG56/Hackathon---Frontend.git
+   cd Hackathon---Frontend
    ```
+
+   This repository is the public **GitHub** copy. The hackathon **GitLab** frontend (same codebase, private to the event org) is:  
+   `https://git.hackathon26.alt-tech.bzh/niji/front.git` — clone into `front` if you use that remote.
 
 2. **Install dependencies**:
    ```bash
@@ -52,9 +55,9 @@ The main project structure is located in the `src/` folder:
    This variable points to the backend API URL.
 
 4. **Launch the backend server** (required):
-   Make sure the backend server is running. See the [backend repository](https://git.hackathon26.alt-tech.bzh/niji/back) for instructions.
-   
-   With Docker:
+   Make sure the backend server is running. The backend API still lives on the hackathon GitLab: [backend repository](https://git.hackathon26.alt-tech.bzh/niji/back).
+
+   With Docker (from a clone of that backend repo, typically as a sibling folder named `back`):
    ```bash
    cd ../back
    docker compose up
@@ -153,6 +156,10 @@ The following components use the backend API in real-time:
 - **Intelligent Deduplication**: Sites appear only once in history and dashboard (most recent analysis)
 - **Missing Clause Handling**: All 5 standard clause types are always displayed, with visual indicators for missing data
 - **Version History**: Each site maintains a complete history of its analyses with automatic change detection (global score, new/removed clauses, severity changes)
+
+## Continuous integration
+
+Pushes and pull requests to `main` or `master` run [GitHub Actions](https://docs.github.com/en/actions) (`.github/workflows/ci.yml`): `npm ci` and `npm run build`. Dependency update PRs can be opened by Dependabot (`.github/dependabot.yml`).
 
 ## 🧪 Development and Testing
 
